@@ -201,3 +201,16 @@ a{
 #registerButton{
     background: #3998DB;
 }
+
+/* A sub-battery the participant has finished. Specificity has to beat the
+   plain [id^="task"] rule above, hence the doubled selector. */
+[id^="task"].taskDone{
+  background: #d7f5d2;
+  box-shadow: 0px 1px 8px 1px #6aa06a;
+}
+.taskDoneMark{
+  color: #1d7a1d;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}

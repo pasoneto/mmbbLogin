@@ -2,7 +2,13 @@ function setCookie(cname, cvalue, exdays) {
   const d = new Date();
   d.setTime(d.getTime() + (exdays * 24 * 60 * 60 * 1000));
   let expires = "expires="+d.toUTCString();
-  document.cookie = cname + "=" + cvalue + ";" + expires + ";path=/";
+  // SameSite=Lax still travels on the top-level redirect back from a battery.
+  // Secure only where it can be honoured, so local http testing keeps working.
+  let flags = ";path=/;SameSite=Lax";
+  if (location.protocol === "https:") {
+    flags += ";Secure";
+  }
+  document.cookie = cname + "=" + cvalue + ";" + expires + flags;
 }
 
 function getCookie(cname) {

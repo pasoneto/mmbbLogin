@@ -10,7 +10,7 @@ console.log("a")
     function signOut(){
       //Check tasks that have already been done
       var clientID = getCookie('clientID')
-      if(clientID !== null){
+      if(clientID){
         location.href = "https://mmbb.ltdk.helsinki.fi:9111/oauth2/logout/?client_id=" + clientID
       } else {
         location.href = "https://mmbb.ltdk.helsinki.fi:9111/oauth2/logout/"
@@ -20,33 +20,12 @@ console.log("a")
     var queryStringIndex = window.location.search;
     var urlParamsIndex = new URLSearchParams(queryStringIndex);
      
-    //Check tasks that have already been done
-    var movementDone = urlParamsIndex.get('Movement')
-    var emotion1Done = urlParamsIndex.get('EmotionOne')
-    var emotion2Done = urlParamsIndex.get('EmotionTwo')
-    var mbemaDone = urlParamsIndex.get('MBEMA')
-    var singingDone = urlParamsIndex.get('Singing')
-    var sharedDone = urlParamsIndex.get('SharedMeasures')
-    var rhythmDone = urlParamsIndex.get('Rhythm')
-
-    var allTasksNames = ["Movement", "EmotionAdaptive", "EmotionAdaptive2", "MBEMA", "Singing", "SharedMeasures", "Rhythm"]
-    var allTasksDone = [movementDone, emotion1Done,      emotion2Done,      mbemaDone, singingDone, sharedDone, rhythmDone]
-    for(b in allTasksNames){
-      if(allTasksDone[b] == "done"){
-        console.log("Done " + allTasksNames[b] + ". Storing cookie..")
-        var cookieExpires = (new Date(Date.now()+ 86400*10000)).toUTCString();
-        document.cookie = allTasksNames[b] + "=" + allTasksDone[b] + ";" + "expires=" + cookieExpires
-      }
-    }
-
-    allTasksNames.map(i => {
-      if(getCookie(i) == "done"){
-        document.getElementById("task" + i).style.background = "lightgreen";
-      }
-    })
-
+    //Identity and study are read first: the progress cookies below are keyed to
+    //them. They used to be read further down, so `var` hoisting left them
+    //undefined at this point.
     var lang = urlParamsIndex.get('lang')
     var uniqueID = urlParamsIndex.get('uniqueID')
+    var userID = urlParamsIndex.get('user')
 
     if(lang == undefined){
       var lang = 'eng'
@@ -58,6 +37,64 @@ console.log("a")
       var studyID = "main"
     }
     var version = studyIDtasks[studyID]["version"]
+
+    //Check tasks that have already been done.
+    //Each battery appends its own flag to the redirect it ends with, e.g.
+    //  chooseBattery.html?user=...&studyID=m0&Rhythm=done
+    //The flag names do not all match the tile names, so they are mapped here.
+    //emotionAdaptive.html sends "Emotion" + part (One/Two). emotion.html, the
+    //older non-adaptive task used by the emotion/emotionOld/mahku studies,
+    //sends "Emotion", which nothing read, so its tile never turned green.
+    var allTasksNames = ["Movement", "Emotion", "EmotionAdaptive", "EmotionAdaptive2", "MBEMA", "Singing", "SharedMeasures", "Rhythm"]
+    var doneParamFor = {
+      "Movement": "Movement",
+      "Emotion": "Emotion",
+      "EmotionAdaptive": "EmotionOne",
+      "EmotionAdaptive2": "EmotionTwo",
+      "MBEMA": "MBEMA",
+      "Singing": "Singing",
+      "SharedMeasures": "SharedMeasures",
+      "Rhythm": "Rhythm"
+    }
+
+    //Progress is kept per participant and per study. The cookie used to be
+    //named just "Rhythm", so the next person on a shared device saw the
+    //previous one's green tiles, and a returning participant saw tasks they
+    //had only done in another study. Caveat: studies that run several waves
+    //under one studyID (alicia T1/T2/T3) still share a key, so a returning
+    //child sees the earlier wave as done.
+    var PROGRESS_COOKIE_DAYS = 3650
+    function progressKey(task){
+      return "done_" + studyID + "_" + (userID || "anon") + "_" + task
+    }
+
+    var doneLabel = {"eng": "Completed", "fi": "Valmis"}
+    function doneText(){
+      return doneLabel[lang] || doneLabel["eng"]
+    }
+
+    allTasksNames.forEach(function(task){
+      if(urlParamsIndex.get(doneParamFor[task]) != "done"){ return }
+      console.log("Done " + task + ". Storing cookie..")
+      //setCookie writes path=/ and SameSite=Lax. The inline write this
+      //replaces had neither, and its expiry worked out to 10 days rather than
+      //the ~27 years intended (86400*10000 is milliseconds here, not seconds).
+      setCookie(progressKey(task), "done", PROGRESS_COOKIE_DAYS)
+    })
+
+    allTasksNames.forEach(function(task){
+      if(getCookie(progressKey(task)) != "done"){ return }
+      var tile = document.getElementById("task" + task)
+      if(tile == null){ return }
+      //Colour on its own is lost on colour-blind participants and on screen
+      //readers, so the tile also gets a tick and a label.
+      tile.classList.add("taskDone")
+      tile.setAttribute("aria-label", doneText())
+      var mark = document.createElement("div")
+      mark.className = "taskDoneMark"
+      mark.textContent = "\u2713 " + doneText()
+      tile.insertBefore(mark, tile.firstChild)
+    })
 
     //Set cookie for client
     var clientID = getCookie("clientID") 
@@ -113,8 +150,7 @@ console.log("a")
       changeLangURL("fi", studyID)
     }
 
-    //Watch if user logged in
-    var userID = urlParamsIndex.get('user')
+    //Watch if user logged in (userID is read at the top of this file)
       if(userID !== null){ //If user logged in, stay in choose battery, else go to auth
         console.log(userID)
         //document.getElementById("userName").innerHTML = "Hello, " + user.displayName
